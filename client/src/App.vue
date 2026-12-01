@@ -6,7 +6,7 @@
       @click="sidebarOpen = false"
     ></div>
 
-    <aside class="sidebar" :class="{ open: sidebarOpen }">
+    <aside class="sidebar" :class="{ open: sidebarOpen, collapsed: isSidebarCollapsed }">
       <div class="sidebar-brand">
         <h1>{{ t('nav.companyName') }}</h1>
         <span class="sidebar-subtitle">{{ t('nav.subtitle') }}</span>
@@ -66,9 +66,20 @@
               <path d="M7.5 10.5h5M7.5 13.5h5" />
             </template>
           </svg>
-          <span>{{ item.labelKey ? t(item.labelKey) : item.label }}</span>
+          <span class="sidebar-nav-label">{{ item.labelKey ? t(item.labelKey) : item.label }}</span>
         </router-link>
       </nav>
+
+      <button
+        class="sidebar-collapse-btn"
+        @click="toggleSidebarCollapse"
+        :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+      >
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path v-if="!isSidebarCollapsed" d="M12.5 5l-5 5 5 5" />
+          <path v-else d="M7.5 5l5 5-5 5" />
+        </svg>
+      </button>
     </aside>
 
     <div class="app-main">
@@ -118,7 +129,7 @@
 </template>
 
 <script>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './api'
 import { useAuth } from './composables/useAuth'
@@ -160,6 +171,21 @@ export default {
     const showTasks = ref(false)
     const apiTasks = ref([])
     const sidebarOpen = ref(false)
+    const windowWidth = ref(window.innerWidth)
+    const userCollapsed = ref(null) // null = no manual override; true/false = explicit user choice
+
+    const handleResize = () => {
+      windowWidth.value = window.innerWidth
+    }
+
+    const isTabletWidth = computed(() => windowWidth.value >= 769 && windowWidth.value < 1024)
+    const isSidebarCollapsed = computed(() =>
+      userCollapsed.value !== null ? userCollapsed.value : isTabletWidth.value
+    )
+
+    const toggleSidebarCollapse = () => {
+      userCollapsed.value = !isSidebarCollapsed.value
+    }
 
     const currentPageTitle = computed(() => {
       const current = navItems.find(item => item.path === route.path)
@@ -232,12 +258,21 @@ export default {
       }
     }
 
-    onMounted(loadTasks)
+    onMounted(() => {
+      loadTasks()
+      window.addEventListener('resize', handleResize)
+    })
+
+    onBeforeUnmount(() => {
+      window.removeEventListener('resize', handleResize)
+    })
 
     return {
       t,
       navItems,
       sidebarOpen,
+      isSidebarCollapsed,
+      toggleSidebarCollapse,
       currentPageTitle,
       showProfileDetails,
       showTasks,
@@ -287,6 +322,7 @@ export default {
 
   /* Sidebar / topbar layout constants */
   --sidebar-width: 260px;
+  --sidebar-width-collapsed: 72px;
   --topbar-height: 64px;
 }
 
@@ -321,7 +357,6 @@ body {
   position: sticky;
   top: 0;
   height: 100vh;
-  overflow-y: auto;
   z-index: 200;
 }
 
@@ -386,6 +421,70 @@ body {
   min-width: 0; /* prevents content from pushing the sidebar off-screen */
   display: flex;
   flex-direction: column;
+}
+
+/* ---------- Icons-only collapsed mode (desktop/tablet, >= 769px) ---------- */
+
+@media (min-width: 769px) {
+  .sidebar.collapsed {
+    width: var(--sidebar-width-collapsed);
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .sidebar.collapsed .sidebar-brand {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-nav-item {
+    justify-content: center;
+    gap: 0;
+    position: relative;
+  }
+
+  .sidebar.collapsed .sidebar-nav-label {
+    position: absolute;
+    left: calc(100% + var(--space-3));
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    background: var(--color-text);
+    color: white;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 250;
+  }
+
+  .sidebar.collapsed .sidebar-nav-item:hover .sidebar-nav-label,
+  .sidebar.collapsed .sidebar-nav-item:focus-visible .sidebar-nav-label {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .sidebar-collapse-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin-top: var(--space-2);
+    padding: var(--space-2);
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .sidebar-collapse-btn:hover {
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
 }
 
 .app-topbar {
@@ -459,6 +558,10 @@ body {
 @media (max-width: 768px) {
   .hamburger-btn {
     display: flex;
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
   }
 
   .sidebar {
